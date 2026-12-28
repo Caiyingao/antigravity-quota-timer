@@ -53,4 +53,20 @@ jobs:
           : > "$SESSION_FILE"
           chmod 600 "$TOKEN_FILE" "$SESSION_FILE"
           unset AGY_OAUTH_B64
+          echo "home=$HOME agy_dir=$AGY_DIR"
+          stat -c "%n size=%s mode=%a" "$TOKEN_FILE" "$SESSION_FILE"
+          python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print("keys=", sorted(d.keys()), "token_keys=", sorted(d.get("token",{}).keys()), "unified=", d.get("unified"), "expiry=", d.get("token",{}).get("expiry"))' "$TOKEN_FILE"
+          env | cut -d= -f1 | grep -E '^(DBUS_|XDG_|HOME$|USER$|LOGNAME$|ANTIGRAVITY_|GEMINI_)' | sort || true
+          echo "--- agy login --status ---"
+          set +e
+          STATUS_OUT=$(agy login --status 2>&1)
+          STATUS_RC=$?
+          set -e
+          printf 'rc=%s out=%s\n' "$STATUS_RC" "$(printf '%s' "$STATUS_OUT" | sed -E 's/[^[:space:]]+@[^[:space:]]+/<EMAIL>/g')"
+          if [[ "$STATUS_RC" -ne 0 ]]; then
+            ls -la "$AGY_DIR" || true
+            if [[ -f "$AGY_DIR/cli.log" ]]; then
+              grep -iE 'oauth|token|keyring|dbus|secret|sign|auth|error|fail|machine|unified|session' "$AGY_DIR/cli.log" | sed -E 's/(ya29\.|1\/\/|eyJ)[^" ]+/<REDACTED>/g; s/[^[:space:]"'"'"']+@[^[:space:]"'"'"']+/<EMAIL>/g' | tail -n 30 || true
+            fi
+          fi
           python3 timer.py
