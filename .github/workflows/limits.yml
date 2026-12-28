@@ -1,0 +1,38 @@
+name: Antigravity window check
+on:
+  workflow_dispatch:
+    inputs:
+      probe:
+        type: boolean
+        default: true
+        description: Only check login and quotas
+  schedule:
+    - cron: '13 * * * *'
+permissions:
+  contents: read
+concurrency:
+  group: agy-window
+  cancel-in-progress: false
+jobs:
+  quota:
+    if: github.repository_id == '1514529822' && github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || vars.TIMER_ENABLED == 'true')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install verified Antigravity CLI
+        run: |
+          set -eu
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 2 https://storage.googleapis.com/antigravity-public/antigravity-cli/1.6.4-4620199824064512/linux-x64/cli_linux_x64.tar.gz -o cli.tar.gz
+          echo 'ec5844c3130cd78b9ccdb10ec9bf6f6ec960933b4cc3efe7c23c6a80b4635591d2a4b3cc9d8e25c5afe0b60adddca3452cbea67112bade42f09240ad5e1d3272  cli.tar.gz' | sha512sum -c -
+          tar -xzf cli.tar.gz antigravity
+          install -m 755 antigravity agy
+          ./agy --version
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+      - name: Check personal account
+        env:
+          READ_ONLY: ${{ inputs.probe || vars.TIMER_ENABLED != 'true' }}
+        run: python3 timer.py
