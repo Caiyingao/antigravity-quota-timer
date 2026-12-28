@@ -227,9 +227,10 @@ def snapshot_conversation(conv_id):
     if TOKEN_FILE.exists():
         tokens = json.loads(TOKEN_FILE.read_text()).get("token", {})
         if any(
-            v.encode("utf-8") in raw
-            for v in tokens.values()
-            if isinstance(v, str) and len(v) > 20
+            isinstance(tokens.get(k), str)
+            and len(tokens[k]) > 20
+            and tokens[k].encode("utf-8") in raw
+            for k in ("access_token", "refresh_token")
         ):
             tmp_db.unlink(missing_ok=True)
             raise RuntimeError("Sensitive token detected in conversation DB")
