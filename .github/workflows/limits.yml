@@ -34,5 +34,23 @@ jobs:
           echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
       - name: Check personal account
         env:
-          READ_ONLY: ${{ inputs.probe || vars.TIMER_ENABLED != 'true' }}
-        run: python3 timer.py
+          AGY_OAUTH_B64: ${{ secrets.AGY_OAUTH_B64 }}
+          READ_ONLY: ${{ (github.event_name == 'workflow_dispatch' && inputs.probe) || vars.TIMER_ENABLED != 'true' }}
+        run: |
+          set -eu
+          umask 077
+          if [[ -z "$AGY_OAUTH_B64" ]]; then
+            echo "Missing AGY_OAUTH_B64 secret" >&2
+            exit 1
+          fi
+          AGY_DIR="$HOME/.gemini/antigravity-cli"
+          mkdir -p "$AGY_DIR"
+          chmod 700 "$HOME/.gemini" "$AGY_DIR"
+          TOKEN_FILE="$AGY_DIR/antigravity-oauth-token-unified"
+          SESSION_FILE="$AGY_DIR/antigravity-oauth-token-unified-session"
+          trap 'rm -f "$TOKEN_FILE" "$SESSION_FILE"' EXIT
+          printf '%s' "$AGY_OAUTH_B64" | base64 -d > "$TOKEN_FILE"
+          : > "$SESSION_FILE"
+          chmod 600 "$TOKEN_FILE" "$SESSION_FILE"
+          unset AGY_OAUTH_B64
+          python3 timer.py

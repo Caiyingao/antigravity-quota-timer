@@ -52,6 +52,10 @@ def run():
     start = time.time()
     selected = [name for name in MODELS if candidate(groups[name], start)]
     print("Read five-hour and weekly limits for both groups")
+    for name in MODELS:
+        week, weekly_reset = groups[name]["Weekly Limit Remaining"]
+        short, deadline = groups[name]["Five Hour Limit Remaining"]
+        print(f"{name}: weekly={week:g}% reset={weekly_reset}, five_hour={short:g}% reset={deadline}")
     if os.environ.get("READ_ONLY", "true") != "false" or not selected:
         return
     for name in selected:
