@@ -268,8 +268,8 @@ def run():
         save_state(data)
         return
 
-    if not (6 <= datetime.now(CST).hour <= 23):
-        print("Outside daily window (06:00-23:59 CST); skipping")
+    if not (6 <= datetime.now(CST).hour < 22):
+        print("Outside daily window (06:00-22:00 CST); skipping")
         return
 
     now = int(time.time())
