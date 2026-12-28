@@ -2,6 +2,10 @@ name: Antigravity window check
 on:
   workflow_dispatch:
     inputs:
+      force_send:
+        type: boolean
+        default: false
+        description: Send one isolated Gemini greeting (override read-only mode)
       probe:
         type: boolean
         default: true
@@ -35,6 +39,7 @@ jobs:
       - name: Check personal account
         env:
           AGY_OAUTH_B64: ${{ secrets.AGY_OAUTH_B64 }}
+          FORCE_SEND: ${{ github.event_name == 'workflow_dispatch' && inputs.force_send && github.run_attempt == 1 }}
           READ_ONLY: ${{ (github.event_name == 'workflow_dispatch' && inputs.probe) || vars.TIMER_ENABLED != 'true' }}
         run: |
           set -eu
