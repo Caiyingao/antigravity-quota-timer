@@ -11,7 +11,7 @@ on:
         default: true
         description: Only check login and quotas
   schedule:
-    - cron: '13 * * * *'
+    - cron: '2,17,32,47 22,23,0-15 * * *'
 permissions:
   contents: read
 concurrency:
@@ -21,11 +21,22 @@ jobs:
   quota:
     if: github.repository_id == '1514529822' && github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || vars.TIMER_ENABLED == 'true')
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 7
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - uses: actions/cache/restore@v4
+        if: inputs.force_send != true
+        with:
+          path: quota.enc
+          key: sealed-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: sealed-v1-
+      - name: Restore protected state
+        if: inputs.force_send != true && hashFiles('quota.enc') != ''
+        env:
+          QUOTA_KEY: ${{ secrets.QUOTA_CACHE_KEY }}
+        run: /usr/bin/python3 timer.py unpack
       - name: Install verified Antigravity CLI
         run: |
           set -eu
@@ -44,6 +55,10 @@ jobs:
         run: |
           set -eu
           umask 077
+          if [[ "${{ inputs.force_send }}" == true && "$FORCE_SEND" != true ]]; then
+            echo "Refusing retry of force_send" >&2
+            exit 1
+          fi
           if [[ -z "$AGY_OAUTH_B64" ]]; then
             echo "Missing AGY_OAUTH_B64 secret" >&2
             exit 1
@@ -58,16 +73,20 @@ jobs:
           : > "$SESSION_FILE"
           chmod 600 "$TOKEN_FILE" "$SESSION_FILE"
           unset AGY_OAUTH_B64
-          echo "orig_xdg_runtime=${XDG_RUNTIME_DIR:-} has_bus=$(test -S "${XDG_RUNTIME_DIR:-/nonexistent}/bus" && echo yes || echo no) orig_xdg_config=${XDG_CONFIG_HOME:-}"
           unset DBUS_SESSION_BUS_ADDRESS
           export XDG_RUNTIME_DIR="$RUNNER_TEMP/xdg-runtime"
           export XDG_CONFIG_HOME="$RUNNER_TEMP/xdg-config"
           mkdir -p "$XDG_RUNTIME_DIR" "$XDG_CONFIG_HOME"
           chmod 700 "$XDG_RUNTIME_DIR" "$XDG_CONFIG_HOME"
-          echo "--- agy login --status (isolated XDG, no dbus) ---"
-          set +e
-          STATUS_OUT=$(agy login --status 2>&1)
-          STATUS_RC=$?
-          set -e
-          printf 'rc=%s out=%s\n' "$STATUS_RC" "$(printf '%s' "$STATUS_OUT" | sed -E 's/[^[:space:]]+@[^[:space:]]+/<EMAIL>/g')"
           python3 timer.py
+      - name: Protect state before caching
+        id: seal
+        if: always() && inputs.force_send != true && hashFiles('quota-state/state.json') != ''
+        env:
+          QUOTA_KEY: ${{ secrets.QUOTA_CACHE_KEY }}
+        run: /usr/bin/python3 timer.py pack
+      - uses: actions/cache/save@v4
+        if: always() && steps.seal.outcome == 'success'
+        with:
+          path: quota.enc
+          key: sealed-v1-${{ github.run_id }}-${{ github.run_attempt }}
